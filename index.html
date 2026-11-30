@@ -709,6 +709,7 @@
               <select id="transfer-unit-mode">
                 <option value="cartons">Cartons</option>
                 <option value="pcs">Pieces</option>
+                <option value="doz">Dozens</option>
               </select>
             </div>
             <div class="form-group">
@@ -754,6 +755,7 @@
               <select id="dispatch-unit-mode">
                 <option value="cartons">Cartons</option>
                 <option value="pcs">Pieces</option>
+                <option value="doz">Dozens</option>
               </select>
             </div>
             <div class="form-group">
@@ -803,6 +805,7 @@
               <select id="loss-unit-mode">
                 <option value="cartons">Cartons</option>
                 <option value="pcs">Pieces</option>
+                <option value="doz">Dozens</option>
               </select>
             </div>
             <div class="form-group">
@@ -990,7 +993,7 @@
           </div>
           <div class="form-group">
             <label>Unit</label>
-            <select id="ret-unit"><option value="cartons">Cartons</option><option value="pcs">Pieces</option></select>
+            <select id="ret-unit"><option value="cartons">Cartons</option><option value="pcs">Pieces</option><option value="doz">Dozens</option></select>
           </div>
           <div class="form-group">
             <label>Return To</label>
@@ -2028,9 +2031,22 @@
       const word = (String(l.qty).match(/[a-zA-Z]+/) || [''])[0].toLowerCase();
       if (!word || word.includes('carton') || word.includes('ctn') || word.includes('box')) return qty;
       const it = items.find(i => String(i.id) === String(l.itemId)) || items.find(i => i.name === l.itemName);
-      return qty / (parseFloat(it && it.qtyPerCarton) || 1);
+      const qpc = parseFloat(it && it.qtyPerCarton) || 1;
+      if (word.includes('doz')) return (qty * 12) / qpc;
+      return qty / qpc;
     }
-    function unitWord(mode, item) { return mode === 'pcs' ? ((item && item.unit) || 'pcs') : 'Cartons'; }
+    function unitWord(mode, item) {
+      if (mode === 'pcs') return ((item && item.unit) || 'pcs');
+      if (mode === 'doz') return 'doz';
+      return 'Cartons';
+    }
+    // Convert an entered quantity (cartons / pieces / dozens) to cartons
+    function qtyToCartons(qty, unit, item) {
+      const qpc = parseFloat(item && item.qtyPerCarton) || 1;
+      if (unit === 'pcs') return qty / qpc;
+      if (unit === 'doz') return (qty * 12) / qpc;
+      return qty;
+    }
 
     // Bigram similarity (0..1) — finds close matches for unknown words
     function aiSimilarity(a, b) {
@@ -2359,7 +2375,7 @@
         return;
       }
 
-      tbody.innerHTML = rows.map(({ it, total, out30, burn, daysLeft, reorder }) => {
+      tbody.innerHTML = rows.map(({ it, total, out30, moves, burn, daysLeft, reorder }) => {
         let runOutHtml, statusChip;
         if (out30 === 0) {
           runOutHtml = '<span style="color:var(--text-tertiary);">No recent outflow</span>';
@@ -2719,13 +2735,13 @@
         const cost = (ent.cost !== undefined && ent.cost !== '') ? (parseFloat(ent.cost) || 0)
           : (item ? (parseFloat(item.cost) || 0) : 0);
         const qpc2 = item ? (parseFloat(item.qtyPerCarton) || 1) : 1;
-        const toCart = v => ent.unit === 'pcs' ? v / qpc2 : v;
+        const toCart = v => qtyToCartons(v, ent.unit, item);
         const qtyC = toCart(qty);
         lines++;
         ctns += qtyC;
         damaged += Math.min(qtyC, toCart(parseFloat(ent.dmg) || 0));
         // Cost value must be in PIECES (unit cost is per piece), regardless of entry unit
-        const totalPcs = ent.unit === 'pcs' ? qty : qty * qpc2;
+        const totalPcs = qtyToCartons(qty, ent.unit, item) * qpc2;
         value += totalPcs * cost;
       });
       const el = document.getElementById('rec-total');
@@ -2803,6 +2819,7 @@
             <div class="rec-field"><span>Unit</span><select class="rec-input" data-rec-unit="${escapeHtml(it.id)}" style="width:88px; text-align:left; font-weight:500;">
               <option value="cartons" ${(pv.unit || 'cartons') === 'cartons' ? 'selected' : ''}>Cartons</option>
               <option value="pcs" ${pv.unit === 'pcs' ? 'selected' : ''}>Pieces</option>
+              <option value="doz" ${pv.unit === 'doz' ? 'selected' : ''}>Dozens</option>
             </select></div>
             <div class="rec-field"><span>Damaged</span><input type="number" class="rec-input" data-rec-dmg="${escapeHtml(it.id)}" placeholder="0" min="0" step="any" value="${pv.dmg || ''}"></div>
             <div class="rec-field"><span>Unit cost</span><input type="number" class="rec-input rec-cost" data-rec-cost="${escapeHtml(it.id)}" min="0" step="0.01" value="${pv.cost !== undefined && pv.cost !== '' ? pv.cost : (parseFloat(it.cost) || 0)}"></div>
@@ -2844,9 +2861,8 @@
         const ent = recEntries[id];
         const qty = parseFloat(ent.qty) || 0;
         const unit = ent.unit || 'cartons';
-        const qpc = parseFloat(item.qtyPerCarton) || 1;
-        const qtyCart = unit === 'pcs' ? qty / qpc : qty;
-        const dmgCart = Math.min(qtyCart, unit === 'pcs' ? (parseFloat(ent.dmg) || 0) / qpc : (parseFloat(ent.dmg) || 0));
+        const qtyCart = qtyToCartons(qty, unit, item);
+        const dmgCart = Math.min(qtyCart, qtyToCartons(parseFloat(ent.dmg) || 0, unit, item));
         const qtyText = `${qty} ${unitWord(unit, item)}`;
         const dmgText = `${parseFloat(ent.dmg) || 0} ${unitWord(unit, item)}`;
         const newCost = (ent.cost !== undefined && ent.cost !== '') ? (parseFloat(ent.cost) || 0) : (parseFloat(item.cost) || 0);
@@ -2977,7 +2993,7 @@
       if (!item) return;
       const mode = document.getElementById('transfer-unit-mode').value;
       document.getElementById('transfer-qty-label').textContent =
-        mode === 'pcs' ? `Quantity (Pieces)` : 'Quantity (Cartons)';
+        mode === 'pcs' ? `Quantity (Pieces)` : mode === 'doz' ? 'Quantity (Dozens)' : 'Quantity (Cartons)';
       document.getElementById('transfer-info').innerHTML =
         `Product: <strong>${escapeHtml(item.name)}</strong><br>Warehouse: ${item.whCartons || 0} ctns | Shop: ${item.shopCartons || 0} ctns`;
     }
@@ -2993,7 +3009,7 @@
       const fromKey = route === 'wh_to_shop' ? 'whCartons' : 'shopCartons';
       const toKey = route === 'wh_to_shop' ? 'shopCartons' : 'whCartons';
       const tMode = document.getElementById('transfer-unit-mode').value;
-      const cartonsVal = tMode === 'pcs' ? val / (parseFloat(item.qtyPerCarton) || 1) : val;
+      const cartonsVal = qtyToCartons(val, tMode, item);
 
       // Delivery note reference for the audit trail
       const tRef = (document.getElementById('transfer-ref').value || '').trim();
@@ -3050,7 +3066,7 @@
       const mode = document.getElementById('dispatch-unit-mode').value;
       const qpc = parseFloat(item.qtyPerCarton) || 1;
       document.getElementById('dispatch-qty-label').textContent =
-        mode === 'pcs' ? `Pieces (${item.unit || 'pcs'}) Dispatched` : 'Cartons Dispatched';
+        mode === 'pcs' ? `Pieces (${item.unit || 'pcs'}) Dispatched` : mode === 'doz' ? 'Dozens Dispatched' : 'Cartons Dispatched';
       document.getElementById('dispatch-info').innerHTML =
         `Product: <strong>${escapeHtml(item.name)}</strong><br>Available at ${src.toUpperCase()}: ${avail} ctns (~${Math.round(avail * qpc)} ${item.unit || 'pcs'})`;
     }
@@ -3076,7 +3092,7 @@
 
       const locKey = src === 'warehouse' ? 'whCartons' : 'shopCartons';
       const dMode = document.getElementById('dispatch-unit-mode').value;
-      const cartonsVal = dMode === 'pcs' ? val / (parseFloat(item.qtyPerCarton) || 1) : val;
+      const cartonsVal = qtyToCartons(val, dMode, item);
       const qtyText = `${val} ${unitWord(dMode, item)}`;
       db.ref('items/' + item.id + '/' + locKey).transaction(cur => {
         const c = parseFloat(cur) || 0;
@@ -3105,7 +3121,7 @@
 
     on('loss-unit-mode', 'change', () => {
       const mode = document.getElementById('loss-unit-mode').value;
-      document.getElementById('loss-qty-label').textContent = mode === 'pcs' ? 'Pieces Lost' : 'Cartons Lost';
+      document.getElementById('loss-qty-label').textContent = mode === 'pcs' ? 'Pieces Lost' : mode === 'doz' ? 'Dozens Lost' : 'Cartons Lost';
     });
 
     on('loss-form', 'submit', e => {
@@ -3118,7 +3134,7 @@
 
       const locKey = src === 'warehouse' ? 'whCartons' : 'shopCartons';
       const lMode = document.getElementById('loss-unit-mode').value;
-      const cartonsVal = lMode === 'pcs' ? val / (parseFloat(item.qtyPerCarton) || 1) : val;
+      const cartonsVal = qtyToCartons(val, lMode, item);
       const avail = parseFloat(item[locKey]) || 0;
       if (cartonsVal > avail) {
         toast(`Only ${avail} cartons available — recorded loss cannot exceed stock.`, 'error');
@@ -3154,8 +3170,8 @@
       const label = document.getElementById('ret-qty-label');
       const upd = () => {
         const it = items.find(i => String(i.id) === sel.value);
-        label.textContent = document.getElementById('ret-unit').value === 'pcs'
-          ? `Quantity (${(it && it.unit) || 'pcs'})` : 'Quantity (Cartons)';
+        const rm = document.getElementById('ret-unit').value;
+        label.textContent = rm === 'pcs' ? `Quantity (${(it && it.unit) || 'pcs'})` : rm === 'doz' ? 'Quantity (Dozens)' : 'Quantity (Cartons)';
       };
       sel.onchange = upd;
       document.getElementById('ret-unit').onchange = upd;
@@ -3172,8 +3188,7 @@
       if (!client) { toast('Enter the returning client.', 'error'); return; }
       if (val <= 0) { toast('Enter a quantity.', 'error'); return; }
 
-      const qpc = parseFloat(item.qtyPerCarton) || 1;
-      const cartons = mode === 'pcs' ? val / qpc : val;
+      const cartons = qtyToCartons(val, mode, item);
       const qtyText = `${val} ${unitWord(mode, item)}`;
       const locKey = dest === 'warehouse' ? 'whCartons' : 'shopCartons';
       const prev = parseFloat(item[locKey]) || 0;
