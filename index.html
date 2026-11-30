@@ -673,9 +673,9 @@
             <div class="form-group"><label>Unit label</label><input type="text" id="rn-unit" value="pcs"></div>
             <div class="form-group"><label>Unit cost (KSh)</label><input type="number" id="rn-cost" step="0.01" min="0" value="0"></div>
           </div>
-          <div class="form-group">
-            <label>Selling price (KSh)</label>
-            <input type="number" id="rn-price" step="0.01" min="0" value="0">
+          <div class="form-row">
+            <div class="form-group"><label>Selling price (KSh)</label><input type="number" id="rn-price" step="0.01" min="0" value="0"></div>
+            <div class="form-group"><label>Dozen price (optional)</label><input type="number" id="rn-pricedoz" step="0.01" min="0" value="0" placeholder="e.g. 900"></div>
           </div>
           <div class="modal-actions" style="margin-top:8px;">
             <button class="btn btn-sm" id="rn-cancel" type="button">Cancel</button>
@@ -1078,9 +1078,10 @@
             <div class="form-group"><label>Qty per carton</label><input type="number" id="f-qtyPerCarton" min="1" value="1"></div>
             <div class="form-group"><label>Unit Label</label><input type="text" id="f-unit" value="pcs" required></div>
           </div>
-          <div class="form-row">
+          <div class="form-row" style="grid-template-columns:1fr 1fr 1fr;">
             <div class="form-group"><label>Unit Cost (KSh)</label><input type="number" id="f-cost" step="0.01" min="0" required></div>
             <div class="form-group"><label>Unit Price (KSh)</label><input type="number" id="f-price" step="0.01" min="0" required></div>
+            <div class="form-group"><label>Dozen Price (KSh, optional)</label><input type="number" id="f-priceDoz" step="0.01" min="0" placeholder="e.g. 900"></div>
           </div>
           <div class="form-row">
             <div class="form-group"><label>Supplier</label><input type="text" id="f-supplier" list="supplier-list" placeholder="Pick existing or type a new one…"><datalist id="supplier-list"></datalist></div>
@@ -1654,7 +1655,7 @@
               <div style="font-weight:600; font-size:15px;">${escapeHtml(i.name)}</div>
               <div style="font-size:11px; color:var(--text-tertiary); font-family:var(--font-mono);">${escapeHtml(i.sku)}</div>
             </div>
-            <div class="staff-price">KSh ${price.toLocaleString(undefined, { minimumFractionDigits: 2 })}<small>per ${escapeHtml(i.unit || 'pc')}</small></div>
+            <div class="staff-price">KSh ${price.toLocaleString(undefined, { minimumFractionDigits: 2 })}<small>per ${escapeHtml(i.unit || 'pc')}${parseFloat(i.priceDoz) > 0 ? ` · doz KSh ${parseFloat(i.priceDoz).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : ''}</small></div>
           </div>
           <div class="staff-stock">
             <div>Warehouse<b>${fmtCartons(wh, i.qtyPerCarton, i.unit)}</b></div>
@@ -1908,7 +1909,7 @@
               <td data-label="Warehouse">${it.catalog ? '<span style="color:var(--text-tertiary);">not tracked</span>' : `<strong>${fmtCartons(it.whCartons, it.qtyPerCarton, it.unit)}</strong>`}</td>
               <td data-label="Shop">${it.catalog ? '<span style="color:var(--text-tertiary);">not tracked</span>' : `<strong>${fmtCartons(it.shopCartons, it.qtyPerCarton, it.unit)}</strong>`}</td>
               <td data-label="Unit Cost">KSh ${costVal.toFixed(2)}</td>
-              <td data-label="Unit Price"><strong>KSh ${priceVal.toFixed(2)}</strong></td>
+              <td data-label="Unit Price"><strong>KSh ${priceVal.toFixed(2)}</strong>${parseFloat(it.priceDoz) > 0 ? `<br><small style="color:var(--text-tertiary);">doz KSh ${parseFloat(it.priceDoz).toFixed(2)}</small>` : ''}</td>
               <td data-label="Margin"><span class="chip ${marginPct >= 0 ? 'chip-positive' : 'chip-danger'}">${marginPct.toFixed(1)}%</span></td>
               <td data-label="Actions">
                 <div style="display:flex; gap:4px; flex-wrap:wrap;">
@@ -2529,7 +2530,7 @@
             <td style="padding: 8px;">${escapeHtml(it.category || 'General')}</td>
             <td style="padding: 8px; color: var(--text-tertiary);">${it.qtyPerCarton || 1} ${escapeHtml(it.unit || 'pcs')}/ctn</td>
             ${type !== 'price' ? `<td class="num" style="padding: 8px; text-align: right;">KSh ${costVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>` : ''}
-            ${type !== 'cost' ? `<td class="num" style="padding: 8px; text-align: right; font-weight: 600;">KSh ${priceVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>` : ''}
+            ${type !== 'cost' ? `<td class="num" style="padding: 8px; text-align: right; font-weight: 600;">KSh ${priceVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}${parseFloat(it.priceDoz) > 0 ? `<br><small style="font-weight:400;">doz KSh ${parseFloat(it.priceDoz).toFixed(2)}</small>` : ''}</td>` : ''}
           </tr>
         `;
       }).join('');
@@ -2644,6 +2645,7 @@
       shop_cartons: 'shopCartons', shopcartons: 'shopCartons', shop: 'shopCartons',
       unit_cost: 'cost', cost: 'cost', unitcost: 'cost',
       unit_price: 'price', price: 'price', unitprice: 'price', selling_price: 'price',
+      dozen_price: 'priceDoz', doz_price: 'priceDoz', price_doz: 'priceDoz', price_per_dozen: 'priceDoz',
       supplier: 'supplier',
       min: 'min', min_reorder_level: 'min', reorder_level: 'min',
       catalog: 'catalog', price_reference: 'catalog', no_stock: 'catalog',
@@ -2689,6 +2691,7 @@
           unit: get('unit') || (existing ? (existing.unit || 'pcs') : 'pcs'),
           cost: parseFloat(get('cost')) || (existing ? (existing.cost || 0) : 0),
           price: parseFloat(get('price')) || (existing ? (existing.price || 0) : 0),
+          priceDoz: parseFloat(get('priceDoz')) || (existing ? (existing.priceDoz || 0) : 0),
           supplier: get('supplier') || (existing ? (existing.supplier || '') : ''),
           min: Math.max(0, parseInt(get('min'))) || (existing ? (existing.min ?? 2) : 2),
           catalog: /^(yes|true|1)$/i.test(get('catalog')) || (existing ? !!existing.catalog : false),
@@ -2961,13 +2964,14 @@
         unit: document.getElementById('rn-unit').value.trim() || 'pcs',
         cost: Math.max(0, parseFloat(document.getElementById('rn-cost').value) || 0),
         price: Math.max(0, parseFloat(document.getElementById('rn-price').value) || 0),
+        priceDoz: Math.max(0, parseFloat(document.getElementById('rn-pricedoz').value) || 0),
         supplier,
         min: 2,
         whCartons: 0,
         shopCartons: 0
       }).then(() => {
         toast(`"${name}" added under ${supplier}.`, 'success');
-        ['rn-name', 'rn-model', 'rn-sku', 'rn-category', 'rn-cost', 'rn-price'].forEach(x => { document.getElementById(x).value = ''; });
+        ['rn-name', 'rn-model', 'rn-sku', 'rn-category', 'rn-cost', 'rn-price', 'rn-pricedoz'].forEach(x => { document.getElementById(x).value = ''; });
         rnSkuEdited = false;
         document.getElementById('rec-new-item').style.display = 'none';
         renderBulkReceiveItems();  // typed quantities preserved; new item appears if supplier matches
@@ -3068,7 +3072,8 @@
       document.getElementById('dispatch-qty-label').textContent =
         mode === 'pcs' ? `Pieces (${item.unit || 'pcs'}) Dispatched` : mode === 'doz' ? 'Dozens Dispatched' : 'Cartons Dispatched';
       document.getElementById('dispatch-info').innerHTML =
-        `Product: <strong>${escapeHtml(item.name)}</strong><br>Available at ${src.toUpperCase()}: ${avail} ctns (~${Math.round(avail * qpc)} ${item.unit || 'pcs'})`;
+        `Product: <strong>${escapeHtml(item.name)}</strong><br>Available at ${src.toUpperCase()}: ${avail} ctns (~${Math.round(avail * qpc)} ${item.unit || 'pcs'})` +
+        (parseFloat(item.priceDoz) > 0 ? `<br>Price: <strong>KSh ${(parseFloat(item.price) || 0).toFixed(2)}/pc · KSh ${parseFloat(item.priceDoz).toFixed(2)}/doz</strong>` : '');
     }
 
     on('dispatch-form', 'submit', e => {
@@ -3909,6 +3914,7 @@
           document.getElementById('f-unit').value = it.unit || 'pcs';
           document.getElementById('f-cost').value = it.cost || 0;
           document.getElementById('f-price').value = it.price || 0;
+          document.getElementById('f-priceDoz').value = it.priceDoz || '';
           document.getElementById('f-supplier').value = it.supplier || '';
           document.getElementById('f-min').value = it.min ?? 2;
           document.getElementById('f-catalog').checked = !!it.catalog;
@@ -3945,6 +3951,7 @@
         unit: document.getElementById('f-unit').value.trim() || 'pcs',
         cost: Math.max(0, parseFloat(document.getElementById('f-cost').value) || 0),
         price: Math.max(0, parseFloat(document.getElementById('f-price').value) || 0),
+        priceDoz: Math.max(0, parseFloat(document.getElementById('f-priceDoz').value) || 0),
         supplier: document.getElementById('f-supplier').value.trim(),
         min: Math.max(0, parseInt(document.getElementById('f-min').value) || 0),
         catalog: document.getElementById('f-catalog').checked,
@@ -4134,10 +4141,10 @@
     });
 
     on('export-csv-btn', 'click', () => {
-      const headers = ['Name', 'Model', 'SKU', 'Category', 'Qty Per Carton', 'Unit', 'Warehouse Cartons', 'Shop Cartons', 'Unit Cost', 'Unit Price', 'Supplier', 'Min Reorder', 'Catalog'];
+      const headers = ['Name', 'Model', 'SKU', 'Category', 'Qty Per Carton', 'Unit', 'Warehouse Cartons', 'Shop Cartons', 'Unit Cost', 'Unit Price', 'Dozen Price', 'Supplier', 'Min Reorder', 'Catalog'];
       const rows = items.map(i => [
         i.name, i.model || '', i.sku, i.category || 'General', i.qtyPerCarton || 1, i.unit || 'pcs',
-        i.whCartons || 0, i.shopCartons || 0, i.cost || 0, i.price || 0, i.supplier || '', i.min ?? 2, i.catalog ? 'yes' : 'no'
+        i.whCartons || 0, i.shopCartons || 0, i.cost || 0, i.price || 0, i.priceDoz || 0, i.supplier || '', i.min ?? 2, i.catalog ? 'yes' : 'no'
       ]);
       const dateStr = new Date().toISOString().slice(0, 10);
       downloadCsv(`inventory_export_${dateStr}.csv`, headers, rows);
