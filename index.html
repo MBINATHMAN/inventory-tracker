@@ -252,6 +252,9 @@
       body.printing > *:not(#print-root) { display: none !important; }
       #print-root { display: block !important; }
       #print-root * { color: #000 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      /* Un-clip scrollable preview boxes so ALL rows print (not just screen-height) */
+      #print-root #pl-table-wrap { max-height: none !important; height: auto !important; overflow: visible !important; }
+      #print-root [style*="max-height"] { max-height: none !important; overflow: visible !important; }
       #print-root table { width: 100% !important; border-collapse: collapse !important; font-size: 10pt !important; }
       #print-root tr { page-break-inside: avoid !important; break-inside: avoid !important; }
       #print-root th, #print-root td { border: 1px solid #ccc !important; padding: 5px 8px !important; text-align: left !important; }
