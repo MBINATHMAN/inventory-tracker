@@ -1584,12 +1584,12 @@
         if (!rec) { loginMsg('No such username. Check spelling or create an account.', true); return; }
         if ((await sha256(rec.salt + ':' + password)) !== rec.passHash) { loginMsg('Wrong password.', true); return; }
         if (rec.status !== 'approved') { loginMsg('Your account is awaiting admin approval.', true); return; }
-        setSession({ username: rec.username, role: rec.role || 'staff' });
+        setSession({ username: rec.username, role: rec.role || 'staff', perms: rec.perms || null });
         try {
           pushLog(makeLog('LOGIN', rec.username, '-',
             `${rec.role || 'staff'} sign-in \u00b7 ${new Date().toLocaleString('en-GB')}`));
         } catch (e) {}
-        enterApp(rec.role || 'staff', rec.username);
+        enterApp(rec.role || 'staff', rec.username, rec.perms);
       } else {
         if (rec) { loginMsg('That username is taken.', true); return; }
         // Bootstrap: the very first account ever created becomes the admin automatically
@@ -1618,8 +1618,9 @@
       }
     });
 
-    function enterApp(role, username) {
-      currentUser = { username, role };
+    function enterApp(role, username, perms) {
+      currentUser = { username, role,
+        perms: Object.assign({ price: true, doz: true, stock: true, pack: true, cost: false }, perms || {}) };
       document.getElementById('login-screen').style.display = 'none';
       if (role === 'admin') {
         document.getElementById('main-app').style.display = 'block';
@@ -1630,6 +1631,14 @@
         document.getElementById('main-app').style.display = 'none';
         document.getElementById('staff-mode').style.display = 'block';
         renderStaffMode();
+        // Fresh permissions from the database on every staff login (picks up admin changes)
+        db.ref('users/' + username.toLowerCase()).get().then(s => {
+          const rec = s.val();
+          if (rec && rec.perms) {
+            currentUser.perms = Object.assign({ price: true, doz: true, stock: true, pack: true, cost: false }, rec.perms);
+            renderStaffMode();
+          }
+        }).catch(() => {});
       }
     }
     function doLogout() {
@@ -1644,6 +1653,7 @@
 
     // Staff view: search, selling price, stock left \u2014 nothing else
     function renderStaffMode() {
+      const p = (currentUser && currentUser.perms) || { price: true, doz: true, stock: true, pack: true, cost: false };
       const q = (document.getElementById('staff-search').value || '').trim().toLowerCase();
       const list = items.filter(i => !q ||
           (i.name || '').toLowerCase().includes(q) || (i.sku || '').toLowerCase().includes(q) ||
@@ -1652,20 +1662,22 @@
       document.getElementById('staff-list').innerHTML = list.map(i => {
         const wh = parseFloat(i.whCartons) || 0, sh = parseFloat(i.shopCartons) || 0;
         const price = parseFloat(i.price) || 0;
+        const doz = parseFloat(i.priceDoz) || 0;
         return `<div class="staff-card">
           <div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">
             <div>
               <div style="font-weight:600; font-size:15px;">${escapeHtml(i.name)}</div>
               <div style="font-size:11px; color:var(--text-tertiary); font-family:var(--font-mono);">${escapeHtml(i.sku)}</div>
             </div>
-            <div class="staff-price">KSh ${price.toLocaleString(undefined, { minimumFractionDigits: 2 })}<small>per ${escapeHtml(i.unit || 'pc')}${parseFloat(i.priceDoz) > 0 ? ` · doz KSh ${parseFloat(i.priceDoz).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : ''}</small></div>
+            ${p.price ? `<div class="staff-price">KSh ${price.toLocaleString(undefined, { minimumFractionDigits: 2 })}<small>per ${escapeHtml(i.unit || 'pc')}</small>${p.doz && doz > 0 ? `<div style="font-size:14px; font-weight:700; color:var(--accent-blue); margin-top:3px;">doz KSh ${doz.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>` : ''}</div>` : ''}
           </div>
-          <div class="staff-stock">
+          ${p.cost ? `<div style="font-size:12px; color:var(--text-tertiary); margin-top:2px;">cost KSh ${(parseFloat(i.cost) || 0).toFixed(2)}</div>` : ''}
+          ${p.stock ? `<div class="staff-stock">
             <div>Warehouse<b>${fmtCartons(wh, i.qtyPerCarton, i.unit)}</b></div>
             <div>Shop<b>${fmtCartons(sh, i.qtyPerCarton, i.unit)}</b></div>
             <div>Total<b>${fmtCartons(wh + sh, i.qtyPerCarton, i.unit)}</b></div>
-          </div>
-          <div style="font-size:11px; color:var(--accent-blue); margin-top:6px; font-weight:600;">${escapeHtml(i.category || 'General')} \u00b7 ${i.qtyPerCarton || 1} ${escapeHtml(i.unit || 'pcs')}/carton</div>
+          </div>` : ''}
+          ${p.pack ? `<div style="font-size:11px; color:var(--accent-blue); margin-top:6px; font-weight:600;">${escapeHtml(i.category || 'General')} \u00b7 ${i.qtyPerCarton || 1} ${escapeHtml(i.unit || 'pcs')}/carton</div>` : ''}
         </div>`;
       }).join('') || '<p style="text-align:center; color:var(--text-tertiary); padding:30px;">No products found.</p>';
     }
@@ -1737,6 +1749,14 @@
               </select>
               <button class="btn btn-sm" data-resetpw="${escapeHtml(u.username)}">Reset PW</button>
               <button class="btn btn-sm btn-danger" data-deluser="${escapeHtml(u.username)}">Delete</button>`}
+            ${u.role !== 'admin' ? `
+            <div style="flex-basis:100%; display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:11px; color:var(--text-tertiary); padding-top:4px;">
+              <span style="font-weight:700; text-transform:uppercase; letter-spacing:0.4px;">Can see:</span>
+              ${[['price', 'Price'], ['doz', 'Dozen price'], ['stock', 'Stock'], ['pack', 'Packaging'], ['cost', 'Cost price']].map(([k, label]) => {
+                const on = u.perms ? u.perms[k] !== false : true;
+                return `<label style="display:flex; gap:3px; align-items:center; cursor:pointer; color:var(--text-secondary);"><input type="checkbox" data-perm="${escapeHtml(u.username)}:${k}" ${on ? 'checked' : ''}> ${label}</label>`;
+              }).join('')}
+            </div>` : ''}
           </div>
         </div>`;
       body.innerHTML = `
@@ -1794,6 +1814,14 @@
         await db.ref('users/' + b.dataset.donereset.toLowerCase()).update({ resetCode: null, resetExp: null });
         renderUsersPanel();
       }));
+      body.querySelectorAll('[data-perm]').forEach(cb => cb.addEventListener('change', async () => {
+        const [uname, pk] = cb.dataset.perm.split(':');
+        const cur = ((await db.ref('users/' + uname.toLowerCase()).get()).val() || {});
+        const perms = Object.assign({ price: true, doz: true, stock: true, pack: true, cost: false }, cur.perms || {});
+        perms[pk] = cb.checked;
+        await db.ref('users/' + uname.toLowerCase() + '/perms').set(perms);
+        toast(`${uname}: ${pk} ${cb.checked ? 'enabled' : 'hidden'}. Takes effect at their next login.`, 'success');
+      }));
       body.querySelectorAll('[data-role]').forEach(sel => sel.addEventListener('change', async () => {
         await db.ref('users/' + sel.dataset.role.toLowerCase()).update({ role: sel.value });
         toast('Role updated.', 'success');
@@ -1819,7 +1847,7 @@
     // Boot: restore session or show login
     (function initAuth() {
       const s = getSession();
-      if (s && s.username && s.role) enterApp(s.role, s.username);
+      if (s && s.username && s.role) enterApp(s.role, s.username, s.perms);
       else showLoginScreen();
     })();
 
